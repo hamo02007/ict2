@@ -1,44 +1,49 @@
 name: Build APK
+
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
-permissions:
-  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Android SDK (موجود جاهز على GitHub)
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-      - uses: gradle/actions/setup-gradle@v4
+
+      # Android SDK is already installed on ubuntu-latest runners (ANDROID_HOME),
+      # so we don't use android-actions/setup-android (the step that failed before).
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Copy web app into APK assets
+
+      - name: Check Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" || true
+
+      - name: Copy web app into Android assets
         run: |
           rm -rf android/app/src/main/assets/www
           mkdir -p android/app/src/main/assets/www
-          cp -r web/* android/app/src/main/assets/www/
-      - name: Build
+          cp -r index.html manifest.json icon.svg css js android/app/src/main/assets/www/
+          rm -rf android/app/src/main/assets/www/js/parts
+
+      - name: Build debug APK
         working-directory: android
         run: gradle assembleDebug --no-daemon --stacktrace
-      - name: Rename
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Zakerly.apk
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
-          name: Zakerly-APK
-          path: Zakerly.apk
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: ذاكرلي — نسخة ${{ github.run_number }}
-          files: Zakerly.apk
+          name: ICT-Study-APK
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
